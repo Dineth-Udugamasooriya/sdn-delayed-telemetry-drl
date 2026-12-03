@@ -1,0 +1,5 @@
+mn.d1: [http, ssh, mail]
+mn.d2: [voip, video]
+mn.d3: []
+mn.d4: [db, ftp]
+mn.d5: []

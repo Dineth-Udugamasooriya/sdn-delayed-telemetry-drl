@@ -1,0 +1,14 @@
+*.log
+__pycache__/
+.cleanup-logs/
+.startup-logs/
+deploy/01_init_setup/.configs/
+deploy/01_init_setup/.grafana-plugins/
+deploy/02_init_deps/.topo/
+deploy/05_init_hosts/.serverProfile.yaml
+deploy/06_init_dashboards/.dashboards/
+deploy/06_init_dashboards/.grafana_config.json
+deploy/06_init_dashboards/.topology_dashboard.json
+traffic/.clientTrafficProfile.yaml
+config/*/__*
+*.jsonl
