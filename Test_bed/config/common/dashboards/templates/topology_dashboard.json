@@ -1,0 +1,70 @@
+{
+  "uid": "sdn-topology",
+  "title": "Network Topology",
+  "tags": ["sdn", "topology"],
+  "refresh": "10s",
+  "time": {"from": "now-5m", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "type": "textbox",
+        "name": "ryu_url",
+        "label": "Ryu controller URL",
+        "query": "__RYU_URL__",
+        "current": {"text": "__RYU_URL__", "value": "__RYU_URL__"}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "nodeGraph",
+      "title": "Live Topology (switches, links, hosts)",
+      "description": "Discovered by the Ryu SDN controller (LLDP + learned hosts). Switch stats: installed flows, route rules and learned L2 flows. Edge stats: current link throughput.",
+      "gridPos": {"h": 22, "w": 24, "x": 0, "y": 0},
+      "datasource": {"type": "yesoreyeram-infinity-datasource", "uid": "sdn-infinity"},
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "arc__switch"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#5794F2"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "arc__host"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#73BF69"}}]
+          }
+        ]
+      },
+      "options": {
+        "nodes": {"mainStatUnit": "", "secondaryStatUnit": ""},
+        "edges": {"mainStatUnit": "", "secondaryStatUnit": ""}
+      },
+      "targets": [
+        {
+          "refId": "nodes",
+          "datasource": {"type": "yesoreyeram-infinity-datasource", "uid": "sdn-infinity"},
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "node-graph-nodes",
+          "url": "${ryu_url}/sdn/topology",
+          "url_options": {"method": "GET", "data": ""},
+          "root_selector": "nodes",
+          "columns": []
+        },
+        {
+          "refId": "edges",
+          "datasource": {"type": "yesoreyeram-infinity-datasource", "uid": "sdn-infinity"},
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "node-graph-edges",
+          "url": "${ryu_url}/sdn/topology",
+          "url_options": {"method": "GET", "data": ""},
+          "root_selector": "edges",
+          "columns": []
+        }
+      ]
+    }
+  ]
+}

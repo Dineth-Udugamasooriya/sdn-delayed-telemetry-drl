@@ -1,0 +1,48 @@
+voip:
+  tos: 184          # DSCP 46 EF   -> q1
+  duration: 60
+  bandwidth: 32K    # one G.729 call: 8K codec + RTP/UDP/IP/Ethernet overhead
+  protocol: udp
+  burstable: false
+
+video:
+  tos: 136          # DSCP 34 AF41 -> q1
+  duration: 60
+  bandwidth: 160K   # one 240p conferencing stream; UDP so congestion shows as
+  protocol: udp     # loss rather than TCP backing off
+  burstable: false
+
+http:
+  tos: 72           # DSCP 18 AF21 -> q2
+  duration: 60
+  bandwidth: 64K    # sustained browsing by one active user
+  protocol: tcp
+  burstable: true
+
+ssh:
+  tos: 64           # DSCP 16 CS2  -> q2
+  duration: 60
+  bandwidth: 16K    # interactive shell
+  protocol: tcp
+  burstable: true
+
+mail:
+  tos: 192          # DSCP 48 CS6  -> q2
+  duration: 60
+  bandwidth: 32K    # background IMAP sync
+  protocol: tcp
+  burstable: true
+
+db:
+  tos: 32           # DSCP 8  CS1  -> q3
+  duration: 20
+  bandwidth: 24K    # query / replication across the WAN
+  protocol: tcp
+  burstable: true
+
+ftp:
+  tos: 40           # DSCP 10 AF11 -> q3
+  duration: 25
+  bandwidth: 32K    # bulk transfer: deliberately the class that gets squeezed
+  protocol: tcp
+  burstable: true

@@ -1,0 +1,6 @@
+delay: {type: choice, values: [0, 1, 2, 4], probs: [0.4, 0.3, 0.2, 0.1]}
+granularity: switch
+drop_prob: 0.1
+hidden_fraction: 0.2
+fill: last
+seed: 7

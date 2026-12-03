@@ -1,0 +1,2 @@
+delay: {type: constant, steps: 2}
+granularity: global

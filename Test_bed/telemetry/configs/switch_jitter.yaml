@@ -1,0 +1,5 @@
+delay: {type: uniform, low: 0, high: 3}
+granularity: switch
+resample: step
+monotonic: true
+seed: 7
