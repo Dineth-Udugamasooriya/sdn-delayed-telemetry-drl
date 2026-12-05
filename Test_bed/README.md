@@ -107,6 +107,29 @@ space.apply(5)                                  # installs it, both directions
 - **No-op:** `noop=True` makes action 0 "change nothing".
 - **Episodes:** call `space.reset()` together with `sdn.reset()`. Call `space.refresh()` after the topology changes.
 
+### Environment for the agent
+
+`SDNEnv` wraps everything above into `reset()` / `step(action)`. Each step applies the route the action picks, waits `step_seconds` (≥ 5 s, the controller poll), and observes through the telemetry layer. The state is the delayed view. The default reward is `-max_utilization` of the true, undelayed state.
+
+```python
+from telemetry import SDNEnv
+env = SDNEnv(telemetry='constant_delay', k=4)    # preset name or a config file path
+state = env.reset()                              # clears agent rules, new telemetry episode
+state, reward, done, info = env.step(5)          # info: action, confirm_ms, delays, dropped, ...
+env.state_size, env.num_actions, env.valid_actions()
+```
+
+- **Controller URL:** `url=` or `$SDN_URL` (default `http://localhost:8080`).
+- **Other options:** `reward_fn=` (takes the `Observation`), `pairs=`, `max_steps=`, `warmup=`. `warmup=n` observes n times at reset so the delay buffer is full from step 0.
+- **Offline:** `synthetic=True` runs on the fake ring with no sleeping. Routes are accepted but ignored, so this only tests the loop.
+
+The DRQN trainer `Routing_Agent/DRQN/GRU/train_testbed.py` uses it. It finds `Test_bed` relative to itself (override with `$TESTBED_DIR`), so it runs from any directory:
+
+```bash
+python3 Routing_Agent/DRQN/GRU/train_testbed.py --synthetic --episodes 5 --steps 20   # smoke test
+python3 Routing_Agent/DRQN/GRU/train_testbed.py --telemetry constant_delay --pairs d1:d2 d3:d10
+```
+
 ## Telemetry layer
 
 ```python

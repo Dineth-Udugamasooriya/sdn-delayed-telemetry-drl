@@ -46,6 +46,18 @@ space = RouteActionSpace(sdn, k=4)   # int action -> (pair a//k, path a%k)
 space.n; space.apply(5); space.reset()
 ```
 
+## Agent environment + DRQN
+
+```python
+env = SDNEnv(telemetry='constant_delay', k=4)   # from telemetry import SDNEnv
+state = env.reset(); state, reward, done, info = env.step(5)
+```
+
+```bash
+python3 ../Routing_Agent/DRQN/GRU/train_testbed.py --synthetic --episodes 5 --steps 20
+python3 ../Routing_Agent/DRQN/GRU/train_testbed.py --telemetry constant_delay --pairs d1:d2 d3:d10
+```
+
 ## SyntheticSource (no testbed needed)
 
 ```bash
