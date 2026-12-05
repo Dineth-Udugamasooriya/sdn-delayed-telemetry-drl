@@ -58,3 +58,31 @@ class SDNClient(object):
 
     def delete_flow(self, rule):
         return self._call('/sdn/flows', 'DELETE', rule)
+
+    def paths(self, src=None, dst=None, k=4):
+        params = {'k': k}
+        if src is not None:
+            params.update(src=src, dst=dst)
+        return self._call('/sdn/paths', params=params)
+
+    def actions(self):
+        return self._call('/sdn/actions')
+
+    def apply(self, kind, **params):
+        return self._call('/sdn/actions/%s' % kind, 'POST', params)
+
+    def route(self, src, dst, path, bidirectional=False, **extra):
+        return self.apply('route', src=src, dst=dst, path=list(path),
+                          bidirectional=bidirectional, **extra)
+
+    def block(self, **params):
+        return self.apply('block', **params)
+
+    def queue(self, queue, **params):
+        return self.apply('queue', queue=queue, **params)
+
+    def delete_action(self, action_id):
+        return self._call('/sdn/actions/%d' % int(action_id), 'DELETE')
+
+    def reset(self, l2=False):
+        return self._call('/sdn/reset', 'POST', params={'l2': '1'} if l2 else None)

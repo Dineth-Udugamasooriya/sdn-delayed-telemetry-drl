@@ -12,6 +12,7 @@ services:
     environment:
       - SDN_LOOP_PREVENTION=controller
       - SDN_ARP_PROXY=1
+      - SDN_POLL_INTERVAL=${SDN_POLL_INTERVAL:-5}
     network_mode: bridge
 
   containernet:

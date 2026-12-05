@@ -4,6 +4,8 @@ import urllib.request
 
 from ryu.lib import hub
 
+from . import pipeline
+
 class DataplaneClient(object):
     """Polls the data-plane exporter inside containernet
     (08_init_telemetry/dataplane_exporter.py) for what OpenFlow cannot see:
@@ -14,7 +16,7 @@ class DataplaneClient(object):
     """
 
     PORT = 9102
-    POLL_INTERVAL = 5
+    POLL_INTERVAL = pipeline.POLL_INTERVAL
 
     def __init__(self, datapaths, logger):
         self.datapaths = datapaths

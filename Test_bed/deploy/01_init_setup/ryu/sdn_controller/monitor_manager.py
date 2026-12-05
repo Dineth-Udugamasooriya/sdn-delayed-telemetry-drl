@@ -4,6 +4,8 @@ import time
 
 from ryu.lib import hub
 
+from . import pipeline
+
 def _window(values):
     """mean / max / p95 of a list of numbers (empty -> zeros)."""
     if not values:
@@ -14,8 +16,8 @@ def _window(values):
 
 class MonitorManager(object):
 
-    POLL_INTERVAL = 5   # seconds
-    HISTORY = 12        # samples kept per series (one minute)
+    POLL_INTERVAL = pipeline.POLL_INTERVAL
+    HISTORY = max(2, int(round(60 / POLL_INTERVAL)))   # samples per series (one minute)
     ECHO_MAGIC = b'SDNR'
 
     def __init__(self, logger):

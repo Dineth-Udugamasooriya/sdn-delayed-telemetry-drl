@@ -1,9 +1,15 @@
 {
   "uid": "sdn-topology",
   "title": "Network Topology",
-  "tags": ["sdn", "topology"],
+  "tags": [
+    "sdn",
+    "topology"
+  ],
   "refresh": "10s",
-  "time": {"from": "now-5m", "to": "now"},
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
   "templating": {
     "list": [
       {
@@ -11,60 +17,519 @@
         "name": "ryu_url",
         "label": "Ryu controller URL",
         "query": "__RYU_URL__",
-        "current": {"text": "__RYU_URL__", "value": "__RYU_URL__"}
+        "current": {
+          "text": "__RYU_URL__",
+          "value": "__RYU_URL__"
+        }
       }
     ]
   },
   "panels": [
     {
+      "type": "stat",
+      "title": "Network",
+      "gridPos": {
+        "h": 5,
+        "w": 14,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "sdn-infinity"
+      },
+      "targets": [
+        {
+          "refId": "summary",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "sdn-infinity"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "${ryu_url}/sdn/topology",
+          "url_options": {
+            "method": "GET",
+            "data": ""
+          },
+          "root_selector": "summary",
+          "columns": [
+            {
+              "selector": "switches",
+              "text": "Switches",
+              "type": "number"
+            },
+            {
+              "selector": "links",
+              "text": "Links",
+              "type": "number"
+            },
+            {
+              "selector": "hosts",
+              "text": "Hosts",
+              "type": "number"
+            },
+            {
+              "selector": "max_utilization",
+              "text": "Max link util",
+              "type": "number"
+            },
+            {
+              "selector": "congested_links",
+              "text": "Congested (≥80%)",
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3D71D9"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Max link util"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Congested (≥80%)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "title": "Legend",
+      "gridPos": {
+        "h": 5,
+        "w": 10,
+        "x": 14,
+        "y": 0
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style='display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:13px'><span><span style='display:inline-block;width:12px;height:12px;border-radius:50%;background:#B877D9;margin-right:5px'></span>core</span><span><span style='display:inline-block;width:12px;height:12px;border-radius:50%;background:#FF9830;margin-right:5px'></span>aggregation</span><span><span style='display:inline-block;width:12px;height:12px;border-radius:50%;background:#5794F2;margin-right:5px'></span>edge</span><span><span style='display:inline-block;width:12px;height:12px;border-radius:50%;background:#73BF69;margin-right:5px'></span>host</span></div><div style='display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:13px'><span style='color:#73BF69'>━ &lt;50%</span><span style='color:#FF9830'>━ 50–80%</span><span style='color:#F2495C'>━ ≥80%</span><span style='color:#5794F2'>━ capacity unknown</span><span style='color:#8e8e8e'>┅ host access</span></div><div style='margin-top:6px;font-size:12px;opacity:.7'>Thicker link = higher utilization. R = route rules, L2 = learned flows. Click a node or link for details.</div>"
+      }
+    },
+    {
       "type": "nodeGraph",
-      "title": "Live Topology (switches, links, hosts)",
-      "description": "Discovered by the Ryu SDN controller (LLDP + learned hosts). Switch stats: installed flows, route rules and learned L2 flows. Edge stats: current link throughput.",
-      "gridPos": {"h": 22, "w": 24, "x": 0, "y": 0},
-      "datasource": {"type": "yesoreyeram-infinity-datasource", "uid": "sdn-infinity"},
+      "title": "Live topology",
+      "gridPos": {
+        "h": 24,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "sdn-infinity"
+      },
+      "description": "Discovered by the Ryu controller (LLDP + learned hosts). Switch role comes from the hop distance to host-attached switches: edge, aggregation, core. Layout flows core → edge → hosts.",
       "fieldConfig": {
         "defaults": {},
         "overrides": [
           {
-            "matcher": {"id": "byName", "options": "arc__switch"},
-            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#5794F2"}}]
+            "matcher": {
+              "id": "byName",
+              "options": "arc__core"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B877D9"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "core"
+              }
+            ]
           },
           {
-            "matcher": {"id": "byName", "options": "arc__host"},
-            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#73BF69"}}]
+            "matcher": {
+              "id": "byName",
+              "options": "arc__aggregation"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "aggregation"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "arc__edge"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "edge"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "arc__switch"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8AB8FF"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "switch"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "arc__host"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "host"
+              }
+            ]
           }
         ]
       },
       "options": {
-        "nodes": {"mainStatUnit": "", "secondaryStatUnit": ""},
-        "edges": {"mainStatUnit": "", "secondaryStatUnit": ""}
+        "layoutAlgorithm": "layered",
+        "zoomMode": "cooperative",
+        "nodes": {
+          "mainStatUnit": "",
+          "secondaryStatUnit": "",
+          "arcs": [
+            {
+              "field": "arc__core",
+              "color": "#B877D9"
+            },
+            {
+              "field": "arc__aggregation",
+              "color": "#FF9830"
+            },
+            {
+              "field": "arc__edge",
+              "color": "#5794F2"
+            },
+            {
+              "field": "arc__switch",
+              "color": "#8AB8FF"
+            },
+            {
+              "field": "arc__host",
+              "color": "#73BF69"
+            }
+          ]
+        },
+        "edges": {
+          "mainStatUnit": "",
+          "secondaryStatUnit": ""
+        }
       },
       "targets": [
         {
           "refId": "nodes",
-          "datasource": {"type": "yesoreyeram-infinity-datasource", "uid": "sdn-infinity"},
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "sdn-infinity"
+          },
           "type": "json",
           "source": "url",
           "parser": "backend",
           "format": "node-graph-nodes",
           "url": "${ryu_url}/sdn/topology",
-          "url_options": {"method": "GET", "data": ""},
+          "url_options": {
+            "method": "GET",
+            "data": ""
+          },
           "root_selector": "nodes",
           "columns": []
         },
         {
           "refId": "edges",
-          "datasource": {"type": "yesoreyeram-infinity-datasource", "uid": "sdn-infinity"},
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "sdn-infinity"
+          },
           "type": "json",
           "source": "url",
           "parser": "backend",
           "format": "node-graph-edges",
           "url": "${ryu_url}/sdn/topology",
-          "url_options": {"method": "GET", "data": ""},
+          "url_options": {
+            "method": "GET",
+            "data": ""
+          },
           "root_selector": "edges",
           "columns": []
         }
       ]
+    },
+    {
+      "type": "table",
+      "title": "Links by utilization",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "sdn-infinity"
+      },
+      "targets": [
+        {
+          "refId": "links",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "sdn-infinity"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "${ryu_url}/sdn/topology",
+          "url_options": {
+            "method": "GET",
+            "data": ""
+          },
+          "root_selector": "links",
+          "columns": [
+            {
+              "selector": "link",
+              "text": "Link",
+              "type": "string"
+            },
+            {
+              "selector": "kind",
+              "text": "Kind",
+              "type": "string"
+            },
+            {
+              "selector": "utilization",
+              "text": "Utilization",
+              "type": "number"
+            },
+            {
+              "selector": "throughput_bps",
+              "text": "Throughput",
+              "type": "number"
+            },
+            {
+              "selector": "capacity_bps",
+              "text": "Capacity",
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Utilization",
+            "desc": true
+          }
+        ],
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Utilization"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "lcd"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Throughput"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bps"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Capacity"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bps"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

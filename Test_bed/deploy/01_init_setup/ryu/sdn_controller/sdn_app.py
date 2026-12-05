@@ -21,6 +21,7 @@ from .topology_manager import TopologyManager
 from .dataplane_client import DataplaneClient
 from .barrier_tracker import BarrierTracker
 from .flow_manager import FlowManager
+from .action_manager import ActionManager
 from .loop_guard import LoopGuard
 from .arp_proxy import ArpProxy
 from .state_manager import StateManager
@@ -35,7 +36,7 @@ class SDNController(simple_switch_13.SimpleSwitch13):
     """L2 learning switch with a route table in front of it.
 
     Pipeline: table 0 classifies (LLDP, ARP, DSCP -> egress queue), table 1
-    holds routing rules pushed through /sdn/flows, and anything they do not
+    holds routing rules (/sdn/actions, /sdn/flows), and anything they do not
     match falls through to table 2, the learned L2 forwarding.
     """
 
@@ -48,6 +49,7 @@ class SDNController(simple_switch_13.SimpleSwitch13):
         self.monitor_manager = MonitorManager(self.logger)
         self.barrier_tracker = BarrierTracker(self.logger)
         self.flow_manager = FlowManager(self.logger)
+        self.action_manager = ActionManager(self, self.logger)
         self.loop_guard = LoopGuard(self, self.logger)
         self.arp_proxy = ArpProxy(self.logger) if ARP_PROXY else None
         self.dataplane_client = DataplaneClient(self.datapaths, self.logger)
