@@ -5,7 +5,6 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
-
 class DRQN(nn.Module):
     def __init__(
         self,
@@ -104,7 +103,7 @@ Episode replay buffer
 '''
 replay_buffer = deque(maxlen=1000)  # Placeholder for the replay buffer
 
-sequence_length = 12  # Length of the sequence for DRQN
+sequence_length = 12  # Length of the sequence for DRQN (THis is really important, adjust after inspecting the test bed)
 batch_size = 32 # determine how many experiences to sample from the replay buffer for each training step
 
 def sample_sequences():
@@ -137,9 +136,16 @@ def sample_sequences():
             start : start + sequence_length
         ]
 
-        # T transitions require T+1 observations.
-        observations = [segment[0][0]]
+        '''
+        Transitions looks like this:
+        (state, action, reward, next_state, done)
+        T[0] = state, T[1] = action, T[2] = reward, T[3] = next_state, T[4] = done
+        '''
 
+        # T transitions require T+1 observations.
+        observations = [segment[0][0]] # The first observation is the state before the first action in the segment.
+
+        # Then we add the next observations from the transitions in the segment.
         for transition in segment:
             observations.append(transition[3])
 
@@ -280,6 +286,10 @@ for episode_number in range(episodes):
     for time_step in range(max_steps):
 
         action = choose_action(state, epsilon)
+
+        '''
+        !!! Add a time delay between taking an action for the proper place
+        '''
 
         next_state, reward, done = env_step(
             state, action
