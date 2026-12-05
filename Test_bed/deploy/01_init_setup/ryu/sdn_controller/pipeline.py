@@ -1,3 +1,5 @@
+import os
+
 TABLE_CLASSIFY = 0
 TABLE_ROUTE = 1
 TABLE_L2 = 2
@@ -41,3 +43,8 @@ def raw_cookie(user_cookie=0):
 
 def is_agent_cookie(cookie):
     return (int(cookie or 0) & COOKIE_TAG_MASK) == COOKIE_TAG
+
+
+# Seconds between statistics polls (OpenFlow and the data-plane exporter).
+# One agent step should be at least this long. Set with SDN_POLL_INTERVAL.
+POLL_INTERVAL = max(0.5, float(os.getenv('SDN_POLL_INTERVAL', '5')))

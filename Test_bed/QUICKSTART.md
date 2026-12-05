@@ -3,7 +3,7 @@
 ## Make
 
 ```bash
-make init            # bring up a topology (pick 1-4)
+make init            # bring up a topology (pick 1-4); SDN_POLL_INTERVAL=1 make init for 1 s steps
 make traffic         # start traffic
 make traffic-stop    # stop traffic
 make clean           # tear everything down
@@ -56,6 +56,21 @@ state = env.reset(); state, reward, done, info = env.step(5)
 ```bash
 python3 ../Routing_Agent/DRQN/GRU/train_testbed.py --synthetic --episodes 5 --steps 20
 python3 ../Routing_Agent/DRQN/GRU/train_testbed.py --telemetry constant_delay --pairs d1:d2 d3:d10
+```
+
+## RL-Routing setup (Chen et al. 2020)
+
+```bash
+SDN_POLL_INTERVAL=1 make init      # delta t = 1 s (default 5)
+make traffic-stop                  # episodic traffic replaces the continuous generator
+python3 ../Routing_Agent/DRQN/GRU/train_testbed.py --action-space source --source s1 --h 8 \
+    --reward paper --traffic train --telemetry constant_delay
+python3 ../Routing_Agent/DDQN/train_dueling_ddqn.py --source s1 --traffic train --telemetry constant_delay
+python3 ../Routing_Agent/DDQN/train_dueling_ddqn.py --eval ../Routing_Agent/DDQN/runs/ddqn_best.pt \
+    --traffic heavy --episodes 3 --csv ddqn.csv
+python3 -m telemetry.baselines --policy ospf least-loaded random --traffic heavy \
+    --reward paper --source s1 --episodes 3 --csv baselines.csv
+python3 -m telemetry.traffic --show --mode heavy     # print one episode's schedule
 ```
 
 ## SyntheticSource (no testbed needed)

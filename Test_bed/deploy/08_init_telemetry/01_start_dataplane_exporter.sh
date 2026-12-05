@@ -3,13 +3,14 @@
 CONTAINER_NAME="containernet"
 EXPORTER="dataplane_exporter.py"
 PORT=9102
+POLL_INTERVAL="${SDN_POLL_INTERVAL:-5}"
 TARGETS_DIR="../01_init_setup/.configs/targets"
 
 docker cp "$EXPORTER" "$CONTAINER_NAME":/tmp/$EXPORTER
 
 docker exec "$CONTAINER_NAME" pkill -f "/tmp/$EXPORTER" 2>/dev/null
 sleep 1
-docker exec -d "$CONTAINER_NAME" bash -c "python3 /tmp/$EXPORTER $PORT > /tmp/dataplane_exporter.log 2>&1"
+docker exec -d "$CONTAINER_NAME" bash -c "python3 /tmp/$EXPORTER $PORT $POLL_INTERVAL > /tmp/dataplane_exporter.log 2>&1"
 
 CONTAINERNET_IP=$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$CONTAINER_NAME")
 if [[ -z "$CONTAINERNET_IP" ]]; then

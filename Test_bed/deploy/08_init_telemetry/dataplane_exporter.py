@@ -27,7 +27,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 9102
-POLL_INTERVAL = 5
+POLL_INTERVAL = max(0.5, float(sys.argv[2])) if len(sys.argv) > 2 else 5.0
 HOST_INTERVAL = 30
 SWITCH_PORT = re.compile(r'^s\d+-eth\d+$')
 

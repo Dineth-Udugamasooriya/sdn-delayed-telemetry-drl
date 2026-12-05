@@ -134,6 +134,7 @@ def candidate_paths(topo, src, dst, k):
     s, d = resolve_host(topo['hosts'], src), resolve_host(topo['hosts'], dst)
     paths = k_shortest_paths(adjacency(topo['links']), s['dpid'], d['dpid'], k)
     return {'src': _host_label(s), 'dst': _host_label(d),
+            'src_ip': s['ip'], 'dst_ip': d['ip'],
             'src_switch': 's%d' % s['dpid'], 'dst_switch': 's%d' % d['dpid'],
             'paths': [['s%d' % n for n in p] for p in paths]}
 
