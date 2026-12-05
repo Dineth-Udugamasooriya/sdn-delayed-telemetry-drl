@@ -2,6 +2,8 @@
 
     python3 Routing_Agent/DRQN/GRU/train_testbed.py --synthetic --episodes 5 --steps 20
     python3 Routing_Agent/DRQN/GRU/train_testbed.py --telemetry constant_delay --k 4
+    python3 Routing_Agent/DRQN/GRU/train_testbed.py --action-space source --source s1 \
+        --h 8 --reward paper --traffic train       # RL-Routing setup (Chen et al. 2020)
 
 Runs from any directory on any machine: Test_bed is found relative to this file
 (override with $TESTBED_DIR), the controller URL comes from --url or $SDN_URL,
@@ -132,7 +134,17 @@ def main():
                     help='host pairs to route, e.g. d1:d2 d3:d10 (default: every pair)')
     ap.add_argument('--episodes', type=int, default=1000)
     ap.add_argument('--steps', type=int, default=100)
-    ap.add_argument('--step-seconds', type=float, default=5.0)
+    ap.add_argument('--step-seconds', type=float,
+                    help='seconds per step (default: the controller poll interval)')
+    ap.add_argument('--action-space', choices=['pairs', 'source'], default='pairs',
+                    help='pairs: one host pair per action; source: i-th path to all destinations')
+    ap.add_argument('--source', default='s1', help='source switch or host (--action-space source)')
+    ap.add_argument('--h', type=int, default=8, help='paths per destination (--action-space source)')
+    ap.add_argument('--reward', choices=['maxutil', 'paper'], default='maxutil')
+    ap.add_argument('--traffic', choices=['train', 'heavy'],
+                    help='replay a seeded iperf3 schedule each episode (stop `make traffic` first)')
+    ap.add_argument('--traffic-seed', type=int, default=0)
+    ap.add_argument('--rate-scale', type=float, default=1.0)
     ap.add_argument('--updates-per-episode', type=int, default=10)
     ap.add_argument('--target-every', type=int, default=100)
     ap.add_argument('--seq-len', type=int, default=12)
@@ -145,17 +157,28 @@ def main():
     pairs = [tuple(p.split(':', 1)) for p in args.pairs] if args.pairs else None
     env = SDNEnv(url=args.url, telemetry=args.telemetry, k=args.k, pairs=pairs,
                  max_steps=args.steps, step_seconds=args.step_seconds,
-                 synthetic=args.synthetic)
+                 synthetic=args.synthetic, action_space=args.action_space,
+                 source=args.source, h=args.h, reward=args.reward, traffic=args.traffic,
+                 traffic_seed=args.traffic_seed, rate_scale=args.rate_scale)
 
     state = env.reset()
     n_actions = env.num_actions
     agent = Agent(env.state_size + n_actions, n_actions, env.valid_actions(),
                   seq_len=min(args.seq_len, args.steps))
-    print('telemetry=%s pairs=%d k=%d actions=%d state=%d input=%d'
-          % (args.telemetry, len(env.actions.pairs), args.k, n_actions,
-             env.state_size, env.state_size + n_actions))
+    print('telemetry=%s action_space=%s reward=%s traffic=%s pairs=%d actions=%d '
+          'state=%d input=%d step=%.1fs'
+          % (args.telemetry, args.action_space, args.reward, args.traffic,
+             len(env.actions.pairs), n_actions, env.state_size, env.state_size + n_actions,
+             env.step_seconds))
 
     args.out.mkdir(parents=True, exist_ok=True)
+    try:
+        train(args, env, agent, state, n_actions)
+    finally:
+        env.close()
+
+
+def train(args, env, agent, state, n_actions):
     epsilon, training_steps, losses = 1.0, 0, []
     for episode in range(args.episodes):
         if episode:
@@ -188,7 +211,9 @@ def main():
 
         torch.save({'model': agent.q.state_dict(), 'episode': episode + 1,
                     'state_size': env.state_size, 'pairs': env.actions.pairs,
-                    'paths': env.actions.paths, 'k': args.k, 'telemetry': args.telemetry},
+                    'paths': env.actions.paths, 'k': args.k, 'h': args.h,
+                    'action_space': args.action_space, 'reward': args.reward,
+                    'telemetry': args.telemetry},
                    args.out / 'drqn_latest.pt')
 
 
