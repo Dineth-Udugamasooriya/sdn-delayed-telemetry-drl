@@ -5,6 +5,10 @@ already translates it (match fields, actions, GOTO_TABLE, SET_QUEUE).
 
 A rule without table_id goes to the route table, so a routing rule sees
 traffic after the DSCP queue classification and before L2 learning.
+
+Every rule is tagged with the raw agent cookie (the caller's cookie, if any,
+goes in the low bits), so /sdn/reset removes it and a delete only ever touches
+raw agent rules, never the base pipeline or typed actions.
 """
 
 from ryu.lib import ofctl_v1_3
@@ -43,9 +47,16 @@ class FlowManager(object):
                 spec.setdefault('out_port', ofproto.OFPP_ANY)
                 spec.setdefault('out_group', ofproto.OFPG_ANY)
                 spec.setdefault('table_id', ofproto.OFPTT_ALL)
+                if 'cookie' in flow:
+                    spec['cookie'] = pipeline.raw_cookie(flow['cookie'])
+                    spec['cookie_mask'] = pipeline.COOKIE_FULL_MASK
+                else:
+                    spec['cookie'] = pipeline.COOKIE_TAG | pipeline.COOKIE_KIND_RAW
+                    spec['cookie_mask'] = pipeline.COOKIE_FULL_MASK ^ pipeline.COOKIE_ID_MASK
             else:
                 cmd = ofproto.OFPFC_ADD
                 spec.setdefault('table_id', pipeline.TABLE_ROUTE)
+                spec['cookie'] = pipeline.raw_cookie(flow.get('cookie', 0))
             try:
                 ofctl_v1_3.mod_flow_entry(dp, spec, cmd)
             except Exception as e:

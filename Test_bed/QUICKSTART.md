@@ -8,7 +8,7 @@ make traffic         # start traffic
 make traffic-stop    # stop traffic
 make clean           # tear everything down
 make probe           # live view through the telemetry layer (CONFIG=partial STEPS=12)
-make test            # telemetry unit tests
+make test            # telemetry + action unit tests
 ```
 
 ## Delay / partial presets (`telemetry/configs/`)
@@ -22,6 +22,28 @@ make test            # telemetry unit tests
 
 ```bash
 make probe CONFIG=constant_delay STEPS=10
+```
+
+## Actions + reset
+
+```bash
+curl -X POST localhost:8080/sdn/actions/route -d '{"src":"d1","dst":"d2","path":["s1","s3","s2"]}'
+curl -X POST localhost:8080/sdn/actions/block -d '{"src":"d1","match":{"tcp_dst":5201}}'
+curl -X POST localhost:8080/sdn/actions/queue -d '{"dst":"d2","queue":1}'
+curl 'localhost:8080/sdn/paths?src=d1&dst=d2&k=4'  # candidate paths (no src/dst: all pairs)
+curl localhost:8080/sdn/actions                    # types + active actions
+curl -X DELETE localhost:8080/sdn/actions/3        # undo one
+curl -X POST localhost:8080/sdn/reset              # remove all agent rules (?l2=1 also clears L2)
+```
+
+```python
+from telemetry import RouteActionSpace, SDNClient
+sdn = SDNClient()
+sdn.reset()
+sdn.route('d1', 'd2', ['s1', 's3', 's2'], bidirectional=True)
+
+space = RouteActionSpace(sdn, k=4)   # int action -> (pair a//k, path a%k)
+space.n; space.apply(5); space.reset()
 ```
 
 ## SyntheticSource (no testbed needed)

@@ -6,6 +6,7 @@ from ryu.app.wsgi import Response
 from ryu.app.wsgi import route
 
 from . import sdn_instance_name
+from .action_manager import ACTION_TYPES, ActionError
 
 BASE = '/sdn'
 
@@ -23,7 +24,13 @@ ENDPOINTS = [
     ('GET',    BASE + '/switches',           'List connected switches'),
     ('GET',    BASE + '/topology',           'Switches, links and hosts as Node Graph nodes/edges'),
     ('POST',   BASE + '/flows',              'Install one OpenFlow rule (ofctl JSON); table_id defaults to the route table (1)'),
-    ('DELETE', BASE + '/flows',              'Delete flow rules matching the given rule'),
+    ('DELETE', BASE + '/flows',              'Delete raw rules matching the given rule'),
+    ('GET',    BASE + '/paths',              'k shortest candidate paths: ?src=d1&dst=d2&k=4, or every host pair without src/dst'),
+    ('GET',    BASE + '/actions',            'Action types with their parameters, and the active actions'),
+    ('POST',   BASE + '/actions/{type}',     'Apply a route, block or queue action; same key replaces the active one'),
+    ('GET',    BASE + '/actions/{id}',       'One active action'),
+    ('DELETE', BASE + '/actions/{id}',       'Remove one action and its rules'),
+    ('POST',   BASE + '/reset',              'Remove every agent rule (actions and raw flows); ?l2=1 also clears learned L2'),
     ('GET',    BASE + '/state',              'Whole-network state and the RL-Routing vector; ?vector=only, ?extras=0'),
     ('GET',    BASE + '/state/vector',       'Only the RL-Routing vector plus freshness metadata; ?extras=0'),
     ('GET',    BASE + '/state/legacy',       'Same snapshot with the exhaustive per-entity vector; ?vector=only'),
@@ -100,6 +107,67 @@ class SDNRestController(ControllerBase):
             return self._error_response(500, 'Flow push failed: %s' % e)
         if 'error' in result:
             return self._error_response(400, result['error'])
+        return self._json_response(result)
+
+    @route('sdn', BASE + '/paths', methods=['GET'])
+    def get_paths(self, req, **kwargs):
+        try:
+            k = int(req.params.get('k', 4))
+        except ValueError:
+            return self._error_response(400, 'k must be an integer')
+        if not 1 <= k <= 32:
+            return self._error_response(400, 'k must be between 1 and 32')
+        try:
+            result = self.app.action_manager.paths(
+                req.params.get('src'), req.params.get('dst'), k)
+        except ActionError as e:
+            return self._error_response(400, str(e))
+        return self._json_response(result)
+
+    @route('sdn', BASE + '/actions', methods=['GET'])
+    def list_actions(self, req, **kwargs):
+        return self._json_response({'types': ACTION_TYPES,
+                                    'active': self.app.action_manager.list()})
+
+    @route('sdn', BASE + '/actions/{name}', methods=['POST'])
+    def apply_action(self, req, **kwargs):
+        try:
+            body = req.json if req.body else {}
+        except ValueError:
+            return self._error_response(400, 'Invalid JSON')
+        try:
+            result = self.app.action_manager.apply(kwargs.get('name'), body)
+        except ActionError as e:
+            return self._error_response(400, str(e))
+        except Exception as e:
+            self.app.logger.exception('Action failed')
+            return self._error_response(500, 'Action failed: %s' % e)
+        return self._json_response(result, status=201)
+
+    @route('sdn', BASE + '/actions/{name}', methods=['GET'])
+    def get_action(self, req, **kwargs):
+        action_id = self._parse_dpid(kwargs.get('name'))
+        action = None if action_id is None else self.app.action_manager.get(action_id)
+        if action is None:
+            return self._error_response(404, 'Action not found')
+        return self._json_response(action)
+
+    @route('sdn', BASE + '/actions/{name}', methods=['DELETE'])
+    def delete_action(self, req, **kwargs):
+        action_id = self._parse_dpid(kwargs.get('name'))
+        result = None if action_id is None else self.app.action_manager.delete(action_id)
+        if result is None:
+            return self._error_response(404, 'Action not found')
+        return self._json_response(result)
+
+    @route('sdn', BASE + '/reset', methods=['POST'])
+    def reset(self, req, **kwargs):
+        try:
+            result = self.app.action_manager.reset(
+                clear_l2=req.params.get('l2') in ('1', 'true', 'yes'))
+        except Exception as e:
+            self.app.logger.exception('Reset failed')
+            return self._error_response(500, 'Reset failed: %s' % e)
         return self._json_response(result)
 
     def _build_state(self, req, legacy=False):
@@ -192,6 +260,23 @@ class SDNRestController(ControllerBase):
                 op['description'] = STATE_VECTOR_DOC
             if path == BASE + '/flows':
                 op['requestBody'] = flow_body
+            if path.startswith(BASE + '/actions/'):
+                key = 'type' if method == 'POST' else 'id'
+                path = BASE + '/actions/{%s}' % key
+                op['parameters'] = [{'name': key, 'in': 'path', 'required': True,
+                                     'schema': {'type': 'string' if key == 'type' else 'integer'}}]
+                if method == 'POST':
+                    op['requestBody'] = {'required': True, 'content': {'application/json': {
+                        'schema': {'type': 'object'},
+                        'example': ACTION_TYPES['route']['example']}}}
+            if path == BASE + '/paths':
+                op['parameters'] = [{'name': n, 'in': 'query', 'required': False,
+                                     'schema': {'type': t}}
+                                    for n, t in (('src', 'string'), ('dst', 'string'),
+                                                 ('k', 'integer'))]
+            if path == BASE + '/reset':
+                op['parameters'] = [{'name': 'l2', 'in': 'query', 'required': False,
+                                     'schema': {'type': 'string', 'enum': ['1']}}]
             paths.setdefault(path, {})[method.lower()] = op
 
         return self._json_response({
