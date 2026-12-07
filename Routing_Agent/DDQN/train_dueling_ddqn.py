@@ -81,88 +81,388 @@ class DuelingQ(nn.Module):
 
 
 # ---------------------------------------------------------------- replay
+"""
+    A binary SumTree used to efficiently store and retrieve priorities.
+
+    Each leaf node stores the priority of an experience.
+    Each internal node stores the sum of the priorities of its children.
+
+    This allows us to:
+        1. Calculate the total priority in O(1) using the root node.
+        2. Update a priority in O(log N).
+        3. Find an experience using a cumulative priority value in O(log N).
+
+    Tree structure (for capacity = 4):
+
+                    [1] Root: Total priority
+                   /   \
+                 [2]   [3]       Internal nodes
+                /  \   /  \
+              [4] [5][6] [7]    Leaf nodes (priorities)
+
+    The tree is stored as an array rather than using actual node objects.
+    Index 0 is unused to simplify parent/child calculations.
+
+    For a tree with N leaves:
+        - Root node: index 1
+        - Internal nodes: indices 1 to N-1
+        - Leaf nodes: indices N to 2N-1
+
+    Parent of node i: i // 2
+    Left child of node i: 2 * i
+    Right child of node i: 2 * i + 1
+"""
 
 class SumTree(object):
     """Binary tree whose leaves hold priorities and nodes their sums."""
 
     def __init__(self, capacity):
         self.capacity = capacity
-        self.tree = [0.0] * (2 * capacity)
+        self.tree = [0.0] * (2 * capacity)  # Allocate an array to represent the binary SumTree.
+        # We need:
+        #   - capacity - 1 internal nodes
+        #   - capacity leaf nodes
+        #
+        # Total = 2 * capacity - 1 usable nodes.
+        #
+        # We allocate 2 * capacity positions because index 0 is unused.
+        #
+        # Initially, all priorities and priority sums are zero.
 
+    # Update the priority of a leaf and propagate the change up the tree.
     def update(self, index, priority):
-        i = index + self.capacity
-        delta = priority - self.tree[i]
+        i = index + self.capacity # add capacity to get the leaf index in the tree
+        delta = priority - self.tree[i] # Calculate how much the priority has changed.
+        # Propagate the change up the tree to update the sums of the parent nodes.
+        # # Walk up to root: parent of node i is (i - 1) // 2
         while i >= 1:
             self.tree[i] += delta
             i //= 2
 
+    # Get the total priority of the tree, which is stored at the root node (index 1).
     def total(self):
-        return self.tree[1]
+        return self.tree[1] 
 
+    # Find the leaf index whose cumulative sum contains the given mass.
     def find(self, mass):
         """Leaf index whose cumulative range contains mass."""
         i = 1
         while i < self.capacity:
             left = 2 * i
+            # Compare the mass with the left child's priority to decide whether to go left or right in the tree.
+            # tree[left + 1] = right < 0.0 is a check to ensure that we don't go to a right child that has no priority (i.e., If the right child is empty stay left).
             if mass <= self.tree[left] or self.tree[left + 1] <= 0.0:
                 i = left
+            # If the mass is greater than the left child's priority, we subtract the left child's priority from the mass and move to the right child.
             else:
                 mass -= self.tree[left]
                 i = left + 1
+
+        # Return the index of the leaf in the data array, which is the leaf index minus the capacity.
         return i - self.capacity
 
+    # Get the priority of a leaf given its index in the data array.
     def get(self, index):
         return self.tree[index + self.capacity]
 
 
 class PrioritizedReplay(object):
-    """Proportional prioritized replay: P(i) ~ (|td_i| + eps)^alpha.
+    """
+    Proportional Prioritized Experience Replay (PER).
 
-    New tuples get the current maximum priority so each is replayed at least
-    once; importance weights (N * P(i))^-beta, normalised by their maximum,
-    correct the bias, with beta annealed towards 1."""
+    Unlike uniform experience replay, PER samples experiences
+    according to their priorities.
+
+    Priority calculation:
+
+        p_i = (|TD error_i| + epsilon) ^ alpha
+
+    Sampling probability:
+
+        P(i) = p_i / sum(p_j)
+
+    Experiences with larger TD errors receive higher priorities
+    and are therefore more likely to be sampled.
+
+    Importance Sampling (IS) weights are used to compensate for
+    the bias introduced by prioritized sampling:
+
+        w_i = (N * P(i)) ^ (-beta)
+
+    The weights are normalized by dividing by the maximum weight.
+
+    Beta is gradually increased towards 1 to reduce sampling bias
+    as training progresses.
+
+    Newly added experiences receive the current maximum priority
+    so that they have a high probability of being sampled at least
+    once before their priority is updated.
+    """
 
     def __init__(self, capacity, alpha=0.6, beta=0.4, beta_steps=100000, eps=1e-3):
-        size = 1
+        # Round the SumTree capacity up to the nearest power of two.
+        #
+        # Example:
+        #   Replay buffer capacity = 1000
+        #   SumTree capacity = 1024
+        #
+        # A power-of-two number of leaves creates a complete binary
+        # tree, simplifying traversal and ensuring every leaf is at
+        # the same depth.
+        size = 1 
         while size < capacity:
-            size *= 2
+            size *= 2 
+
         self.capacity = capacity
+
+        # Create the SumTree used to store and retrieve priorities.
+        #
+        # Note that the SumTree can have more leaves than the actual
+        # replay buffer capacity when capacity is not a power of two.
         self.tree = SumTree(size)
-        self.data = [None] * capacity
-        self.alpha, self.beta0, self.beta_steps, self.eps = alpha, beta, beta_steps, eps
-        self.pos, self.size, self.max_priority, self.sampled = 0, 0, 1.0, 0
+
+        # Store the actual experiences separately from the priorities.
+        #
+        # Each position contains a transition, typically:
+        # (state, action, reward, next_state, done)
+        #
+        # The SumTree stores only the priorities, while this array
+        # stores the corresponding experience data.
+        self.data = [None] * capacity 
+
+        # alpha controls how strongly prioritization affects sampling.
+        #
+        # alpha = 0: Uniform sampling (all experiences equally likely).
+        # alpha = 1: Full prioritization based on raw priorities.
+        self.alpha = alpha
+
+        # beta controls the strength of importance sampling correction.
+        #
+        # beta starts at beta0 and gradually increases towards 1.
+        # At beta = 1, the importance sampling correction fully
+        # compensates for the bias introduced by prioritized sampling.
+        self.beta0 = beta
+
+         # Number of sampling steps over which beta is annealed to 1.
+        self.beta_steps = beta_steps
+
+        # Small positive constant added to TD errors.
+        #
+        # This prevents experiences with zero TD error from receiving
+        # zero priority and becoming impossible to sample.
+        self.eps = eps
+
+        # Number of sampling steps over which beta is annealed to 1.
+        self.beta_steps = beta_steps
+
+        
+        # Position where the next experience will be inserted.
+        #
+        # The replay buffer uses a circular array. Once it reaches
+        # capacity, new experiences overwrite the oldest ones.
+        self.pos = 0
+
+        # Number of currently stored experiences.
+        self.size = 0
+
+        # Maximum priority encountered so far.
+        #
+        # New experiences receive this priority to encourage their
+        # initial sampling before their TD error is known.
+        self.max_priority = 1.0
+
+        # Number of sampling operations performed.
+        #
+        # Used to gradually increase beta during training.
+        self.sampled = 0
 
     def __len__(self):
         return self.size
 
     def beta(self):
+        """
+        Calculate the current importance sampling exponent.
+
+        Beta is linearly annealed from beta0 towards 1.
+
+        Formula:
+
+            beta = beta0 + (1 - beta0) * progress
+
+        Once beta reaches 1, it remains at 1.
+        """
         return min(1.0, self.beta0 + (1.0 - self.beta0) * self.sampled / self.beta_steps)
 
     def add(self, transition):
+        """
+        Add a new experience to the replay buffer.
+
+        New experiences are assigned the maximum priority so that
+        they have a high chance of being sampled.
+
+        Args:
+            transition: Experience tuple containing state, action,
+                        reward, next_state and done.
+        """
+        # Store the actual experience at the current insertion position.
         self.data[self.pos] = transition
+
+        # Assign the current maximum priority to the new experience.
+        #
+        # Since we do not yet know its TD error, assigning the maximum
+        # priority gives the new experience a chance to be sampled.
         self.tree.update(self.pos, self.max_priority)
+
+        # Move the insertion position forward.
+        #
+        # Modulo ensures that the buffer wraps around when it reaches
+        # its capacity, overwriting the oldest experience.
         self.pos = (self.pos + 1) % self.capacity
+
+        # Increase the number of stored experiences.
+        #
+        # Never allow the size to exceed the buffer capacity.
         self.size = min(self.size + 1, self.capacity)
 
     def sample(self, batch_size):
+        """
+        Sample a batch of experiences using prioritized sampling.
+
+        The total priority is divided into equally sized segments.
+        One random priority value is selected from each segment.
+
+        This technique is called stratified sampling.
+
+        Returns:
+            indices: Indices of sampled experiences.
+            experiences: Sampled transition tuples.
+            weights: Normalized importance sampling weights.
+        """
+
+        # Get the total priority from the root of the SumTree.
         total = self.tree.total()
+
+        # Divide the total priority range into batch_size segments.
+        #
+        # Example:
+        #   Total priority = 100
+        #   Batch size = 4
+        #
+        #   Segment 1: [0, 25]
+        #   Segment 2: [25, 50]
+        #   Segment 3: [50, 75]
+        #   Segment 4: [75, 100]
+        #
+        # One sample is drawn randomly from each segment.
         segment = total / batch_size
+
+        # Store the sampled experience indices and their priorities.
         indices, priorities = [], []
+
+        # Perform stratified sampling.
         for k in range(batch_size):
-            i = self.tree.find(random.uniform(segment * k, segment * (k + 1)))
+
+            # Generate a random value within the current segment.
+            #
+            # This value represents a cumulative priority (mass)
+            # that will be used to search the SumTree.
+            mass = random.uniform(
+                segment * k,
+                segment * (k + 1)
+            )
+
+            # Find the experience whose cumulative priority range
+            # contains the sampled mass.
+            i = self.tree.find(mass)
+
+            # Ensure the selected index does not exceed the range
+            # of currently stored experiences.
+            #
+            # Particularly useful while the buffer is not full,
+            # because the SumTree may have unused leaves.
             i = min(i, self.size - 1)
+
+            # Save the experience index and its corresponding priority.
             indices.append(i)
             priorities.append(self.tree.get(i))
+
+        # Calculate the current beta value.
         beta = self.beta()
+
+        # Increment the number of sampling operations.
+        #
+        # This gradually increases beta towards 1 in future calls.
         self.sampled += 1
+
+        # Calculate the probability of selecting each sampled experience.
+        #
+        # P(i) = priority_i / total_priority
+        #
+        # These probabilities are used to calculate importance weights.
         probs = torch.tensor(priorities) / total
-        weights = (self.size * probs).clamp(min=1e-12) ** (-beta)
-        return indices, [self.data[i] for i in indices], weights / weights.max()
+
+        # Calculate the importance sampling weights.
+        #
+        # w_i = (N * P(i)) ^ (-beta)
+        #
+        # N represents the number of currently stored experiences.
+        #
+        # Experiences with lower sampling probabilities receive
+        # larger importance weights.
+        #
+        # clamp() prevents division-by-zero or extremely small
+        # probability values from causing numerical instability.
+        weights = (
+            (self.size * probs).clamp(min=1e-12)
+        ) ** (-beta)
+
+        # Normalize the weights so that the largest weight is 1.
+        #
+        # This helps maintain numerical stability during training.
+        return (
+            indices,
+            [self.data[i] for i in indices],
+            weights / weights.max()
+        )
 
     def update(self, indices, td_errors):
+        """
+        Update the priorities of sampled experiences using their
+        newly calculated TD errors.
+
+        Args:
+            indices: Indices of experiences sampled from the buffer.
+            td_errors: Corresponding TD errors calculated by the RL agent.
+
+        Priority formula:
+
+            p_i = (|TD error_i| + epsilon) ^ alpha
+
+        Experiences with larger TD errors receive higher priorities,
+        making them more likely to be sampled in future training steps.
+        """
+
+        # Update the priority of each sampled experience.
         for i, td in zip(indices, td_errors):
+
+            # Convert the TD error into a positive priority.
+            #
+            # Absolute value ensures priority is positive regardless
+            # of whether the TD error is positive or negative.
+            #
+            # epsilon prevents the priority from becoming zero.
+            #
+            # alpha controls how strongly the TD error influences
+            # the final priority.
             p = (abs(float(td)) + self.eps) ** self.alpha
+
+            # Update the maximum priority encountered so far.
+            #
+            # This value will be assigned to newly added experiences.
             self.max_priority = max(self.max_priority, p)
+
+            # Update the SumTree and propagate the priority change
+            # towards the root.
             self.tree.update(i, p)
 
 
